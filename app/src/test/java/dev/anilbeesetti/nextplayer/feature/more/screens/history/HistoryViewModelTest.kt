@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import dev.anilbeesetti.nextplayer.core.data.repository.MediaRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakeMediaRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakePreferencesRepository
+import dev.anilbeesetti.nextplayer.core.media.watched.WatchedMarkerWriter
 import dev.anilbeesetti.nextplayer.core.model.Video
 import dev.anilbeesetti.nextplayer.core.ui.base.DataState
 import dev.anilbeesetti.nextplayer.settings.screens.medialibrary.MediaLibraryPreferencesUiEvent
@@ -174,6 +175,7 @@ class HistoryViewModelTest {
             val settingsViewModel = MediaLibraryPreferencesViewModel(
                 preferencesRepository = preferences,
                 mediaRepository = repository,
+                watchedMarkerWriter = WatchedMarkerWriter(),
                 output = MediaLibraryPreferencesViewModel.Output(
                     navigateUp = {},
                     openFolders = {},

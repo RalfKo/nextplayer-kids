@@ -615,6 +615,12 @@
     <string name="chapters">Chapters</string>
     <string name="chapter_number">Chapter %1$d</string>
     <string name="show_chapters">Show chapters</string>
+    <string name="watched_marker_section">Watched by</string>
+    <string name="watched_marker">Name tag on this device</string>
+    <string name="watched_marker_off">Off. Enter a letter like A to note watched videos in the folder\'s descript.ion file.</string>
+    <string name="watched_marker_on">Watched videos get the comment %1$s in descript.ion</string>
+    <string name="watched_marker_permission">Allow access to all files</string>
+    <string name="watched_marker_permission_desc">Required to write descript.ion. Without it nothing is noted.</string>
     <string name="mark_new_media">Mark newly added media as new</string>
     <plurals name="days_count">
         <item quantity="one">%1$d day</item>

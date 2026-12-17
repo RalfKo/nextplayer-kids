@@ -57,6 +57,7 @@ import dev.anilbeesetti.nextplayer.core.data.repository.MediaRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
 import dev.anilbeesetti.nextplayer.core.media.network.NetworkUri
 import dev.anilbeesetti.nextplayer.core.media.network.datasource.NextDataSourceFactory
+import dev.anilbeesetti.nextplayer.core.media.watched.WatchedMarkerWriter
 import dev.anilbeesetti.nextplayer.core.model.LoopMode
 import dev.anilbeesetti.nextplayer.core.model.PlayerPreferences
 import dev.anilbeesetti.nextplayer.core.model.Resume
@@ -130,6 +131,16 @@ class PlayerService : MediaSessionService() {
     private val mediaRepository: MediaRepository by inject()
 
     private val imageLoader: ImageLoader by inject()
+
+    private val watchedMarkerWriter: WatchedMarkerWriter by inject()
+
+    private val watchedMarkerTracker = WatchedMarkerTracker(
+        pollingScope = serviceScope,
+        writeScope = { applicationScope },
+        marker = { preferencesRepository.applicationPreferences.value.watchedMarker },
+        mediaRepository = { mediaRepository },
+        writer = { watchedMarkerWriter },
+    )
 
     private val playerPreferences: PlayerPreferences
         get() = preferencesRepository.playerPreferences.value
@@ -361,6 +372,16 @@ class PlayerService : MediaSessionService() {
                         return
                     }
 
+                    if (reason == DISCONTINUITY_REASON_SEEK) {
+                        watchedMarkerTracker.onPosition(
+                            mediaItem = oldMediaItem,
+                            positionMs = oldPosition.positionMs,
+                            durationMs = oldMediaItem.mediaMetadata.durationMs,
+                        )
+                    } else {
+                        watchedMarkerTracker.onFinished(mediaItem = oldMediaItem)
+                    }
+
                     val updatedPosition =
                         oldPosition.positionMs.takeIf { reason == DISCONTINUITY_REASON_SEEK }
                             ?: C.TIME_UNSET
@@ -377,6 +398,11 @@ class PlayerService : MediaSessionService() {
                 }
 
                 DISCONTINUITY_REASON_REMOVE -> {
+                    watchedMarkerTracker.onPosition(
+                        mediaItem = oldMediaItem,
+                        positionMs = oldPosition.positionMs,
+                        durationMs = oldMediaItem.mediaMetadata.durationMs,
+                    )
                     serviceScope.launch {
                         val durationMs = oldMediaItem.mediaMetadata.durationMs
                         val isAtEnd =
@@ -574,6 +600,10 @@ class PlayerService : MediaSessionService() {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             super.onIsPlayingChanged(isPlaying)
             mediaSession?.run {
+                watchedMarkerTracker.onIsPlayingChanged(
+                    player = player,
+                    isPlaying = isPlaying,
+                )
                 serviceScope.launch {
                     mediaRepository.updateMediumPosition(
                         uri = player.currentMediaItem?.mediaId ?: return@launch,
@@ -1206,6 +1236,7 @@ class PlayerService : MediaSessionService() {
         mediaSession?.run {
             val mediaItem = player.currentMediaItem
             val position = player.currentPosition
+            watchedMarkerTracker.check(player = player)
             player.clearMediaItems()
             player.stop()
             mediaItem?.let {

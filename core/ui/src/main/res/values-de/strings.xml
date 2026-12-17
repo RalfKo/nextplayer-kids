@@ -523,6 +523,12 @@
     <string name="settings_description">App Einstellungen</string>
     <string name="more">Mehr</string>
     <string name="new_label">NEU</string>
+    <string name="watched_marker_section">Gesehen von</string>
+    <string name="watched_marker">Kürzel für dieses Gerät</string>
+    <string name="watched_marker_off">Aus. Gib einen Buchstaben wie A ein, um gesehene Videos in der descript.ion des Ordners zu notieren.</string>
+    <string name="watched_marker_on">Gesehene Videos bekommen den Kommentar %1$s in der descript.ion</string>
+    <string name="watched_marker_permission">Zugriff auf alle Dateien erlauben</string>
+    <string name="watched_marker_permission_desc">Nötig, um die descript.ion zu schreiben. Ohne wird nichts notiert.</string>
     <string name="mark_new_media">Neue hinzugefügte Medien als neu markieren</string>
     <plurals name="days_count">
         <item quantity="one">%1$d Tag</item>

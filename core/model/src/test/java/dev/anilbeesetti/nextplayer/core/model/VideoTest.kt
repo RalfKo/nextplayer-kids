@@ -25,6 +25,32 @@ class VideoTest {
     }
 
     @Test
+    fun videoBelowWatchedThresholdKeepsItsRealPercentage() {
+        val video = Video.sample.copy(
+            duration = 1_000L,
+            playbackPosition = 890L,
+        )
+
+        assertEquals(
+            0.89f,
+            video.playedPercentage,
+        )
+    }
+
+    @Test
+    fun videoAtWatchedThresholdHasFullPlayedPercentage() {
+        val video = Video.sample.copy(
+            duration = 1_000L,
+            playbackPosition = 900L,
+        )
+
+        assertEquals(
+            1f,
+            video.playedPercentage,
+        )
+    }
+
+    @Test
     fun unwatchedVideoAddedRecentlyIsNew() {
         val video = Video.sample.copy(
             dateAdded = (now - 3 * oneDayMillis) / 1000L,

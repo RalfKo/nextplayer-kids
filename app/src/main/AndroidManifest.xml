@@ -10,6 +10,10 @@
         android:name="android.permission.ACCESS_LOCAL_NETWORK"
         tools:node="remove" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <!-- Kids mode: needed to write "watched" comments into descript.ion files next to videos. -->
+    <uses-permission
+        android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
     <uses-permission
         android:name="com.android.launcher.permission.INSTALL_SHORTCUT"
         android:maxSdkVersion="25" />

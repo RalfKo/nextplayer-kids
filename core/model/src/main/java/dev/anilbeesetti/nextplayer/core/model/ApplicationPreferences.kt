@@ -23,6 +23,10 @@ data class ApplicationPreferences(
     val settingsPinHash: String? = null,
     val settingsPinSalt: String? = null,
 
+    // Kids mode: short name of the child using this device (e.g. "A"). When set, watched videos
+    // get an "A✓" comment in their folder's descript.ion. Device-specific, never backed up.
+    val watchedMarker: String = "",
+
     val mediaViewMode: MediaViewMode = MediaViewMode.FOLDERS,
     val mediaLayoutMode: MediaLayoutMode = MediaLayoutMode.LIST,
 

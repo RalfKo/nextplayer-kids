@@ -3,8 +3,11 @@ package dev.anilbeesetti.nextplayer.settings.screens.medialibrary
 import androidx.lifecycle.viewModelScope
 import dev.anilbeesetti.nextplayer.core.data.repository.MediaRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
+import dev.anilbeesetti.nextplayer.core.media.watched.WatchedMarkerWriter
 import dev.anilbeesetti.nextplayer.core.model.ApplicationPreferences
+import dev.anilbeesetti.nextplayer.core.model.isFolderVisible
 import dev.anilbeesetti.nextplayer.core.ui.base.MviViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +20,7 @@ import org.koin.core.annotation.KoinViewModel
 class MediaLibraryPreferencesViewModel(
     private val preferencesRepository: PreferencesRepository,
     private val mediaRepository: MediaRepository,
+    private val watchedMarkerWriter: WatchedMarkerWriter,
     @InjectedParam internal var output: Output,
 ) : MviViewModel<MediaLibraryPreferencesUiState, MediaLibraryPreferencesUiEvent>() {
 
@@ -28,6 +32,8 @@ class MediaLibraryPreferencesViewModel(
 
     private val stateInternal = MutableStateFlow(value = MediaLibraryPreferencesUiState())
     override val state: StateFlow<MediaLibraryPreferencesUiState> = stateInternal.asStateFlow()
+
+    private var markExistingJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -58,6 +64,41 @@ class MediaLibraryPreferencesViewModel(
             is MediaLibraryPreferencesUiEvent.UpdateNewVideoThreshold -> updateNewVideoThreshold(
                 action.days,
             )
+
+            is MediaLibraryPreferencesUiEvent.UpdateWatchedMarker -> updateWatchedMarker(
+                action.marker,
+            )
+
+            is MediaLibraryPreferencesUiEvent.MarkExistingWatchedVideos -> markExistingVideos()
+        }
+    }
+
+    private fun updateWatchedMarker(marker: String) {
+        viewModelScope.launch {
+            val cleaned = marker.filterNot(predicate = Char::isWhitespace)
+            preferencesRepository.updateApplicationPreferences {
+                it.copy(watchedMarker = cleaned)
+            }
+            markExistingVideos(marker = cleaned)
+        }
+    }
+
+    /** Catches up on videos that were watched before the marker was set. Idempotent. */
+    private fun markExistingVideos(
+        marker: String = preferencesRepository.applicationPreferences.value.watchedMarker,
+    ) {
+        markExistingJob?.cancel()
+        markExistingJob = viewModelScope.launch {
+            val preferences = preferencesRepository.applicationPreferences.value
+            if (marker.isBlank()) return@launch
+            mediaRepository.fetchVideos()
+                .filter { it.playedPercentage == 1f && preferences.isFolderVisible(it.parentPath) }
+                .forEach {
+                    watchedMarkerWriter.markWatched(
+                        videoPath = it.path,
+                        marker = marker,
+                    )
+                }
         }
     }
 
@@ -113,4 +154,6 @@ sealed interface MediaLibraryPreferencesUiEvent {
     data class SetWatchHistoryEnabled(val enabled: Boolean) : MediaLibraryPreferencesUiEvent
     data object ToggleIncludeNetworkWatchHistory : MediaLibraryPreferencesUiEvent
     data class UpdateNewVideoThreshold(val days: Int) : MediaLibraryPreferencesUiEvent
+    data class UpdateWatchedMarker(val marker: String) : MediaLibraryPreferencesUiEvent
+    data object MarkExistingWatchedVideos : MediaLibraryPreferencesUiEvent
 }

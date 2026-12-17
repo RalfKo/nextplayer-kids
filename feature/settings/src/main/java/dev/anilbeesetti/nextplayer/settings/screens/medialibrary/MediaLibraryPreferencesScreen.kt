@@ -1,5 +1,6 @@
 package dev.anilbeesetti.nextplayer.settings.screens.medialibrary
 
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -139,6 +140,13 @@ private fun MediaLibraryPreferencesScreenContent(
                         )
                     },
                     isLastItem = true,
+                )
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                WatchedMarkerSection(
+                    marker = preferences.watchedMarker,
+                    onAction = onAction,
                 )
             }
 

@@ -3,6 +3,9 @@ package dev.anilbeesetti.nextplayer.core.model
 import java.io.Serializable
 import java.util.Date
 
+/** Kids mode: from this share of the duration on, a video counts as watched. */
+const val WATCHED_THRESHOLD = 0.9f
+
 data class Video(
     val id: Long,
     val path: String,
@@ -29,8 +32,11 @@ data class Video(
     val playedPercentage: Float? = playbackPosition?.let { playbackPosition ->
         when {
             duration <= 0 -> null
+
             playbackPosition < 0 -> 1f
-            else -> playbackPosition.toFloat() / duration.toFloat()
+
+            else -> (playbackPosition.toFloat() / duration.toFloat())
+                .let { if (it >= WATCHED_THRESHOLD) 1f else it }
         }
     }
 

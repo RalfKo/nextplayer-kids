@@ -95,8 +95,9 @@ class MoreOptionsViewTest {
         composeRule.onNodeWithContentDescription(
             composeRule.activity.getString(R.string.now_playing),
         ).assertDoesNotExist()
+        // Kids mode has no Share / Rename tiles, so Info is the first remaining action.
         composeRule.onNodeWithContentDescription(
-            composeRule.activity.getString(R.string.share),
+            composeRule.activity.getString(R.string.info),
         ).assertIsFocused()
     }
 

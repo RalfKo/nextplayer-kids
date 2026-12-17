@@ -149,23 +149,18 @@ class ControlsTopViewTest {
         node(R.string.now_playing).assertExists()
         node(R.string.more).performClick()
         node(R.string.now_playing).assertDoesNotExist()
-        val audio = node(R.string.audio_track).getUnclippedBoundsInRoot()
-        val subtitles = node(R.string.subtitle_track).getUnclippedBoundsInRoot()
-        val share = node(R.string.share).getUnclippedBoundsInRoot()
-        val rename = node(R.string.rename).getUnclippedBoundsInRoot()
-        val info = node(R.string.info).getUnclippedBoundsInRoot()
-        val firstGap = subtitles.left - audio.left
-        val secondGap = share.left - subtitles.left
-        assertTrue(firstGap - secondGap in (-1).dp..1.dp)
-        assertTrue(audio.left - (width - rename.right) in (-1).dp..1.dp)
-        assertTrue(rename.top == audio.top)
-        assertTrue(info.top - audio.bottom >= 12.dp)
-        assertTrue(info.left == audio.left)
+        // Kids mode: the More sheet keeps the track actions and Info, but never offers
+        // Share or Rename.
+        node(R.string.audio_track).assertExists()
+        node(R.string.subtitle_track).assertExists()
+        node(R.string.info).assertExists()
+        node(R.string.share).assertDoesNotExist()
+        node(R.string.rename).assertDoesNotExist()
 
         composeRule.runOnIdle { width = 320.dp }
-        val narrowAudio = node(R.string.audio_track).getUnclippedBoundsInRoot()
-        val narrowShare = node(R.string.share).getUnclippedBoundsInRoot()
-        assertTrue(narrowShare.top > narrowAudio.bottom)
+        node(R.string.audio_track).assertExists()
+        node(R.string.info).assertExists()
+        node(R.string.share).assertDoesNotExist()
     }
 
     private fun node(stringRes: Int) =

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import dev.anilbeesetti.nextplayer.core.data.playlist.M3UParser
 import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakeMediaRepository
+import dev.anilbeesetti.nextplayer.core.data.repository.fake.FakePreferencesRepository
 import dev.anilbeesetti.nextplayer.core.domain.ObservePlaylistUseCase
 import dev.anilbeesetti.nextplayer.core.model.PlaylistItemRecord
 import dev.anilbeesetti.nextplayer.core.model.PlaylistRecord
@@ -123,6 +124,7 @@ class PlaylistDetailViewModelTest {
         observePlaylist = ObservePlaylistUseCase(
             playlistRepository = repository,
             mediaRepository = mediaRepository,
+            preferencesRepository = FakePreferencesRepository(),
         ),
         playlistRepository = repository,
         m3uParser = M3UParser(

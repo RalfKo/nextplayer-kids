@@ -158,10 +158,8 @@ fun MediaView(
                             onFolderClick(folder.path)
                         }
                     },
-                    onLongClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        selectionManager.toggleFolderSelection(folder = folder)
-                    },
+                    // Kids mode: no long-press selection (and its Rename/Share/Delete bar).
+                    onLongClick = null,
                 )
             }
 
@@ -209,10 +207,8 @@ fun MediaView(
                             onVideoClick(video.uriString.toUri())
                         }
                     },
-                    onLongClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        selectionManager.toggleVideoSelection(video = video)
-                    },
+                    // Kids mode: no long-press selection (and its Rename/Share/Delete bar).
+                    onLongClick = null,
                 )
             }
         }

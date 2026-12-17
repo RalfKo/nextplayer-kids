@@ -79,8 +79,6 @@ import dev.anilbeesetti.nextplayer.navigation.mediaNavGraph
 import dev.anilbeesetti.nextplayer.navigation.moreNavGraph
 import dev.anilbeesetti.nextplayer.navigation.navigationTransition
 import dev.anilbeesetti.nextplayer.navigation.navigationTransitionModifier
-import dev.anilbeesetti.nextplayer.navigation.openPlaylist
-import dev.anilbeesetti.nextplayer.navigation.playlistNavGraph
 import dev.anilbeesetti.nextplayer.navigation.rememberTopLevelNavState
 import dev.anilbeesetti.nextplayer.navigation.settingsNavGraph
 import org.koin.android.ext.android.inject
@@ -157,17 +155,13 @@ class MainActivity : FragmentActivity() {
                 ) {
                     val navState = rememberTopLevelNavState()
 
+                    // Kids mode: there is no Playlists tab, so pinned playlist shortcuts just
+                    // open the app on the media tab.
                     LaunchedEffect(key1 = pendingPlaylistId) {
-                        pendingPlaylistId?.let { playlistId ->
-                            navState.openPlaylist(playlistId = playlistId)
-                            pendingPlaylistId = null
-                        }
+                        pendingPlaylistId = null
                     }
 
                     val mediaStack = navState.backStacks.getValue(TopLevelDestination.MEDIA.route)
-                    val playlistStack = navState.backStacks.getValue(
-                        TopLevelDestination.PLAYLISTS.route,
-                    )
                     val moreStack = navState.backStacks.getValue(TopLevelDestination.MORE.route)
 
                     val provider = entryProvider {
@@ -175,11 +169,8 @@ class MainActivity : FragmentActivity() {
                             context = this@MainActivity,
                             backStack = mediaStack,
                         )
-                        playlistNavGraph(
-                            context = this@MainActivity,
-                            backStack = playlistStack,
-                        )
-                        // Kids mode: no network tab (the app has no INTERNET permission anyway).
+                        // Kids mode: no Playlists or Network tab (the app has no INTERNET
+                        // permission anyway).
                         moreNavGraph(
                             context = this@MainActivity,
                             backStack = moreStack,

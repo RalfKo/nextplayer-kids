@@ -1,57 +1,61 @@
 package dev.anilbeesetti.nextplayer.settings.screens.medialibrary
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.anilbeesetti.nextplayer.core.data.repository.MediaRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
 import dev.anilbeesetti.nextplayer.core.model.ApplicationPreferences
 import dev.anilbeesetti.nextplayer.core.model.Folder
 import dev.anilbeesetti.nextplayer.core.ui.base.DataState
-import javax.inject.Inject
+import dev.anilbeesetti.nextplayer.core.ui.base.MviViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.koin.core.annotation.InjectedParam
+import org.koin.core.annotation.KoinViewModel
 
-@HiltViewModel
-class FolderPreferencesViewModel @Inject constructor(
+@KoinViewModel
+class FolderPreferencesViewModel(
     mediaRepository: MediaRepository,
     private val preferencesRepository: PreferencesRepository,
-) : ViewModel() {
+    @InjectedParam internal var output: Output,
+) : MviViewModel<FolderPreferencesUiState, FolderPreferencesUiEvent>() {
 
-    private val uiStateInternal = MutableStateFlow(
-        FolderPreferencesUiState(
+    data class Output(val navigateUp: () -> Unit)
+
+    private val stateInternal = MutableStateFlow(
+        value = FolderPreferencesUiState(
             preferences = preferencesRepository.applicationPreferences.value,
         ),
     )
-    val uiState: StateFlow<FolderPreferencesUiState> = uiStateInternal.asStateFlow()
+    override val state: StateFlow<FolderPreferencesUiState> = stateInternal.asStateFlow()
 
     init {
         viewModelScope.launch {
             mediaRepository.observeFolders().collect {
-                uiStateInternal.update { currentState ->
-                    currentState.copy(foldersDataState = DataState.Success(it))
+                stateInternal.update { currentState ->
+                    currentState.copy(foldersDataState = DataState.Success(value = it))
                 }
             }
         }
 
         viewModelScope.launch {
             preferencesRepository.applicationPreferences.collect { preferences ->
-                uiStateInternal.update { currentState ->
+                stateInternal.update { currentState ->
                     currentState.copy(preferences = preferences)
                 }
             }
         }
     }
 
-    fun onEvent(event: FolderPreferencesUiEvent) {
-        when (event) {
-            is FolderPreferencesUiEvent.UpdateExcludeList -> updateExcludeList(event.path)
-            is FolderPreferencesUiEvent.UpdateAllowList -> updateAllowList(event.path)
+    override fun onAction(action: FolderPreferencesUiEvent) {
+        when (action) {
+            is FolderPreferencesUiEvent.NavigateUp -> output.navigateUp()
+            is FolderPreferencesUiEvent.UpdateExcludeList -> updateExcludeList(action.path)
+            is FolderPreferencesUiEvent.UpdateAllowList -> updateAllowList(action.path)
             is FolderPreferencesUiEvent.ToggleRestrictMode -> toggleRestrictMode()
-            is FolderPreferencesUiEvent.AddAllowedFolder -> addAllowedFolder(event.path)
+            is FolderPreferencesUiEvent.AddAllowedFolder -> addAllowedFolder(action.path)
         }
     }
 
@@ -65,19 +69,13 @@ class FolderPreferencesViewModel @Inject constructor(
     private fun addAllowedFolder(path: String) {
         viewModelScope.launch {
             preferencesRepository.updateApplicationPreferences {
-                it.copy(allowedFolders = if (path in it.allowedFolders) it.allowedFolders else it.allowedFolders + path)
-            }
-        }
-    }
-
-    private fun updateExcludeList(path: String) {
-        viewModelScope.launch {
-            preferencesRepository.updateApplicationPreferences {
                 it.copy(
-                    excludeFolders = if (path in it.excludeFolders) {
-                        it.excludeFolders - path
+                    allowedFolders = if (path in
+                        it.allowedFolders
+                    ) {
+                        it.allowedFolders
                     } else {
-                        it.excludeFolders + path
+                        it.allowedFolders + path
                     },
                 )
             }
@@ -105,6 +103,20 @@ class FolderPreferencesViewModel @Inject constructor(
             }
         }
     }
+
+    private fun updateExcludeList(path: String) {
+        viewModelScope.launch {
+            preferencesRepository.updateApplicationPreferences {
+                it.copy(
+                    excludeFolders = if (path in it.excludeFolders) {
+                        it.excludeFolders - path
+                    } else {
+                        it.excludeFolders + path
+                    },
+                )
+            }
+        }
+    }
 }
 
 data class FolderPreferencesUiState(
@@ -113,8 +125,13 @@ data class FolderPreferencesUiState(
 )
 
 sealed interface FolderPreferencesUiEvent {
+    data object NavigateUp : FolderPreferencesUiEvent
+
     data class UpdateExcludeList(val path: String) : FolderPreferencesUiEvent
+
     data class UpdateAllowList(val path: String) : FolderPreferencesUiEvent
+
     data object ToggleRestrictMode : FolderPreferencesUiEvent
+
     data class AddAllowedFolder(val path: String) : FolderPreferencesUiEvent
 }

@@ -4,6 +4,7 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import dev.anilbeesetti.nextplayer.settings.Setting
+import dev.anilbeesetti.nextplayer.settings.SettingsOutput
 import dev.anilbeesetti.nextplayer.settings.SettingsScreen
 import dev.anilbeesetti.nextplayer.settings.screens.pinlock.SettingsPinGate
 import kotlinx.serialization.Serializable
@@ -12,13 +13,21 @@ import kotlinx.serialization.Serializable
 object SettingsRoute : NavKey
 
 fun NavBackStack<NavKey>.navigateToSettings() {
-    add(SettingsRoute)
+    add(element = SettingsRoute)
 }
 
-fun EntryProviderScope<NavKey>.settingsEntry(onNavigateUp: () -> Unit, onItemClick: (Setting) -> Unit) {
+fun EntryProviderScope<NavKey>.settingsEntry(
+    onNavigateUp: () -> Unit,
+    onItemClick: (Setting) -> Unit,
+) {
     entry<SettingsRoute> {
         SettingsPinGate {
-            SettingsScreen(onNavigateUp = onNavigateUp, onItemClick = onItemClick)
+            SettingsScreen(
+                output = SettingsOutput(
+                    navigateUp = onNavigateUp,
+                    openSetting = onItemClick,
+                ),
+            )
         }
     }
 }

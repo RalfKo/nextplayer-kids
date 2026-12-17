@@ -50,7 +50,9 @@ fun CreatePinScreen(
                 firstEntry = pin
                 pin = ""
             }
+
             pin == first -> onPinCreated(pin)
+
             else -> {
                 mismatch = true
                 firstEntry = null
@@ -65,14 +67,28 @@ fun CreatePinScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(
+                12.dp,
+                Alignment.CenterVertically,
+            ),
         ) {
             Text(
-                text = stringResource(if (firstEntry == null) titleRes else R.string.confirm_pin_title),
+                text = stringResource(
+                    if (firstEntry ==
+                        null
+                    ) {
+                        titleRes
+                    } else {
+                        R.string.confirm_pin_title
+                    },
+                ),
                 style = MaterialTheme.typography.headlineSmall,
             )
             if (firstEntry == null) {
-                Text(text = stringResource(descRes), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = stringResource(descRes),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
             if (mismatch) {
                 Text(
@@ -115,10 +131,19 @@ fun EnterPinScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(
+                12.dp,
+                Alignment.CenterVertically,
+            ),
         ) {
-            Text(text = stringResource(R.string.enter_pin_title), style = MaterialTheme.typography.headlineSmall)
-            Text(text = stringResource(R.string.enter_pin_desc), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = stringResource(R.string.enter_pin_title),
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            Text(
+                text = stringResource(R.string.enter_pin_desc),
+                style = MaterialTheme.typography.bodyMedium,
+            )
             Text(
                 text = stringResource(R.string.change_pin),
                 style = MaterialTheme.typography.bodyMedium.copy(
@@ -179,11 +204,20 @@ fun ChangePinScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(
+                12.dp,
+                Alignment.CenterVertically,
+            ),
         ) {
-            Text(text = stringResource(R.string.enter_current_pin_title), style = MaterialTheme.typography.headlineSmall)
+            Text(
+                text = stringResource(R.string.enter_current_pin_title),
+                style = MaterialTheme.typography.headlineSmall,
+            )
             if (currentPinError) {
-                Text(text = stringResource(R.string.wrong_pin), color = MaterialTheme.colorScheme.error)
+                Text(
+                    text = stringResource(R.string.wrong_pin),
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
             OutlinedTextField(
                 value = currentPin,

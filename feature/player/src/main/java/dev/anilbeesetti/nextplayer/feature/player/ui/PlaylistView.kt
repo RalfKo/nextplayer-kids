@@ -1,5 +1,6 @@
 package dev.anilbeesetti.nextplayer.feature.player.ui
 
+import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,6 +55,7 @@ import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.components.NextSegmentedListItem
 import dev.anilbeesetti.nextplayer.core.ui.designsystem.NextIcons
 import dev.anilbeesetti.nextplayer.feature.player.state.rememberPlaylistState
+import dev.anilbeesetti.nextplayer.feature.player.utils.playlistQueueKey
 import sh.calvin.reorderable.DragGestureDetector
 import sh.calvin.reorderable.ReorderableCollectionItemScope
 import sh.calvin.reorderable.ReorderableItem
@@ -65,21 +67,26 @@ fun BoxScope.PlaylistView(
     modifier: Modifier = Modifier,
     show: Boolean,
     player: Player,
+    renamedVideoTitles: Map<Uri, String>,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
-    val playlistState = rememberPlaylistState(player)
+    val playlistState = rememberPlaylistState(player = player)
     val lazyListState = rememberLazyListState()
-    val reorderableLazyListState = rememberReorderableLazyListState(lazyListState) { from, to ->
-        playlistState.moveItem(from.index, to.index)
-        hapticFeedback.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-    }
+    val reorderableLazyListState =
+        rememberReorderableLazyListState(lazyListState = lazyListState) { from, to ->
+            playlistState.moveItem(
+                from.index,
+                to.index,
+            )
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
+        }
 
     // Auto-scroll to current item when playlist opens
-    LaunchedEffect(show) {
-        if (show && playlistState.playlist.isNotEmpty()) {
+    LaunchedEffect(key1 = show) {
+        if (show && playlistState.timeline.windowCount != 0) {
             val currentIndex = playlistState.currentMediaItemIndex
-            if (currentIndex in playlistState.playlist.indices) {
-                lazyListState.scrollToItem(currentIndex)
+            if (currentIndex < playlistState.mediaItemCount) {
+                lazyListState.scrollToItem(index = currentIndex)
             }
         }
     }
@@ -89,7 +96,7 @@ fun BoxScope.PlaylistView(
         show = show,
         title = stringResource(R.string.now_playing),
     ) {
-        if (playlistState.playlist.isEmpty()) {
+        if (playlistState.mediaItemCount == 0) {
             // Empty state
             EmptyPlaylistView()
         } else {
@@ -99,23 +106,25 @@ fun BoxScope.PlaylistView(
                 contentPadding = PaddingValues(8.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp),
             ) {
-                itemsIndexed(
-                    items = playlistState.playlist,
-                    key = { _, item -> item.mediaId },
-                ) { index, mediaItem ->
+                items(
+                    count = playlistState.mediaItemCount,
+                    key = { index -> playlistState.getMediaItemAt(index = index).playlistQueueKey },
+                ) { index ->
+                    val mediaItem = playlistState.getMediaItemAt(index = index)
                     ReorderableItem(
                         state = reorderableLazyListState,
-                        key = mediaItem.mediaId,
+                        key = mediaItem.playlistQueueKey,
                     ) {
                         val isCurrentItem = index == playlistState.currentMediaItemIndex
                         PlaylistItemView(
                             mediaItem = mediaItem,
+                            renamedTitle = renamedVideoTitles[mediaItem.localConfiguration?.uri],
                             isFirstItem = index == 0,
-                            isLastItem = index == playlistState.playlist.lastIndex,
+                            isLastItem = index == playlistState.mediaItemCount - 1,
                             isCurrentItem = isCurrentItem,
-                            canDelete = playlistState.playlist.size > 1,
-                            onClick = { playlistState.seekToItem(index) },
-                            onDelete = { playlistState.removeItem(index) },
+                            canDelete = playlistState.mediaItemCount > 1,
+                            onClick = { playlistState.seekToItem(index = index) },
+                            onDelete = { playlistState.removeItem(index = index) },
                         )
                     }
                 }
@@ -128,6 +137,7 @@ fun BoxScope.PlaylistView(
 @Composable
 private fun ReorderableCollectionItemScope.PlaylistItemView(
     mediaItem: MediaItem,
+    renamedTitle: String?,
     isFirstItem: Boolean = false,
     isLastItem: Boolean = false,
     isCurrentItem: Boolean,
@@ -142,7 +152,9 @@ private fun ReorderableCollectionItemScope.PlaylistItemView(
             .fillMaxWidth()
             .draggableHandle(
                 onDragStarted = {
-                    hapticFeedback.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                    hapticFeedback.performHapticFeedback(
+                        HapticFeedbackType.GestureThresholdActivate,
+                    )
                 },
                 onDragStopped = {
                     hapticFeedback.performHapticFeedback(HapticFeedbackType.GestureEnd)
@@ -182,15 +194,23 @@ private fun ReorderableCollectionItemScope.PlaylistItemView(
                 ThumbnailView(
                     mediaItem = mediaItem,
                     modifier = Modifier
-                        .width(min(100.dp, LocalConfiguration.current.screenWidthDp.dp * 0.3f)),
+                        .width(
+                            width = min(
+                                100.dp,
+                                b =
+                                    LocalConfiguration.current.screenWidthDp.dp * 0.3f,
+                            ),
+                        ),
                 )
             }
         },
         content = {
             Text(
-                text = mediaItem.mediaMetadata.title?.toString() ?: stringResource(R.string.unknown),
+                text = renamedTitle ?: mediaItem.mediaMetadata.title?.toString() ?: stringResource(
+                    R.string.unknown,
+                ),
                 maxLines = 2,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(lineBreak = LineBreak.Heading),
                 overflow = TextOverflow.Ellipsis,
             )
         },
@@ -209,16 +229,13 @@ private fun ReorderableCollectionItemScope.PlaylistItemView(
 }
 
 @Composable
-private fun ThumbnailView(
-    modifier: Modifier = Modifier,
-    mediaItem: MediaItem,
-) {
+private fun ThumbnailView(modifier: Modifier = Modifier, mediaItem: MediaItem) {
     val context = LocalContext.current
     Box(
         modifier = modifier
             .clip(MaterialTheme.shapes.small)
             .background(MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp))
-            .aspectRatio(16f / 10f),
+            .aspectRatio(ratio = 16f / 10f),
     ) {
         // Fallback icon
         Icon(
@@ -227,14 +244,14 @@ private fun ThumbnailView(
             tint = MaterialTheme.colorScheme.surfaceColorAtElevation(100.dp),
             modifier = Modifier
                 .align(Alignment.Center)
-                .fillMaxSize(0.5f),
+                .fillMaxSize(fraction = 0.5f),
         )
 
         // Thumbnail image
         AsyncImage(
-            model = ImageRequest.Builder(context)
+            model = ImageRequest.Builder(context = context)
                 .data(mediaItem.mediaId)
-                .crossfade(true)
+                .crossfade(enable = true)
                 .build(),
             contentDescription = null,
             alignment = Alignment.Center,
@@ -246,15 +263,20 @@ private fun ThumbnailView(
         mediaItem.mediaMetadata.durationMs?.let { durationMs ->
             if (durationMs > 0) {
                 Text(
-                    text = Utils.formatDurationMillis(durationMs),
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
+                    text = Utils.formatDurationMillis(millis = durationMs),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Normal,
+                    ),
                     color = Color.White,
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .padding(4.dp)
                         .clip(MaterialTheme.shapes.extraSmall)
                         .background(Color.Black.copy(alpha = 0.6f))
-                        .padding(vertical = 1.dp, horizontal = 3.dp),
+                        .padding(
+                            vertical = 1.dp,
+                            horizontal = 3.dp,
+                        ),
                 )
             }
         }
@@ -274,7 +296,7 @@ private fun EmptyPlaylistView() {
             imageVector = NextIcons.Video,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            modifier = Modifier.fillMaxSize(0.3f),
+            modifier = Modifier.fillMaxSize(fraction = 0.3f),
         )
         Text(
             text = stringResource(R.string.no_videos_in_queue),

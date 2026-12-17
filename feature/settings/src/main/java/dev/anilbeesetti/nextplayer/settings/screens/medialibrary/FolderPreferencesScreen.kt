@@ -27,13 +27,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import dev.anilbeesetti.nextplayer.settings.utils.rememberTvListFocusRequester
-import dev.anilbeesetti.nextplayer.settings.utils.tvFocusDown
-import dev.anilbeesetti.nextplayer.settings.utils.tvListFocus
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.anilbeesetti.nextplayer.core.common.extensions.getPath
@@ -41,34 +37,37 @@ import dev.anilbeesetti.nextplayer.core.common.extensions.prettyName
 import dev.anilbeesetti.nextplayer.core.model.Folder
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.base.DataState
-import dev.anilbeesetti.nextplayer.core.ui.components.PreferenceItem
 import dev.anilbeesetti.nextplayer.core.ui.components.NextTopAppBar
+import dev.anilbeesetti.nextplayer.core.ui.components.PreferenceItem
 import dev.anilbeesetti.nextplayer.core.ui.components.SelectablePreference
+import dev.anilbeesetti.nextplayer.core.ui.components.rememberTvListFocusRequester
+import dev.anilbeesetti.nextplayer.core.ui.components.tvFocusDown
+import dev.anilbeesetti.nextplayer.core.ui.components.tvListFocus
 import dev.anilbeesetti.nextplayer.core.ui.designsystem.NextIcons
 import dev.anilbeesetti.nextplayer.core.ui.extensions.plus
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import java.io.File
 
 @Composable
-fun FolderPreferencesScreen(
-    onNavigateUp: () -> Unit,
-    viewModel: FolderPreferencesViewModel = hiltViewModel(),
-) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)
+fun FolderPreferencesScreen(viewModel: FolderPreferencesViewModel) {
+    val state by viewModel.state.collectAsStateWithLifecycle(
+        minActiveState = Lifecycle.State.RESUMED,
+    )
 
-    FolderPreferencesContent(
-        uiState = uiState,
-        onNavigateUp = onNavigateUp,
-        onEvent = viewModel::onEvent,
+    FolderPreferencesScreenContent(
+        state = state,
+        onAction = viewModel::onAction,
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(
+    ExperimentalMaterial3Api::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+)
 @Composable
-private fun FolderPreferencesContent(
-    uiState: FolderPreferencesUiState,
-    onNavigateUp: () -> Unit,
-    onEvent: (FolderPreferencesUiEvent) -> Unit,
+private fun FolderPreferencesScreenContent(
+    state: FolderPreferencesUiState,
+    onAction: (FolderPreferencesUiEvent) -> Unit,
 ) {
     val context = LocalContext.current
     val listFocusRequester = rememberTvListFocusRequester()
@@ -82,7 +81,7 @@ private fun FolderPreferencesContent(
             DocumentsContract.getTreeDocumentId(treeUri),
         )
         context.getPath(documentUri)?.let { path ->
-            onEvent(FolderPreferencesUiEvent.AddAllowedFolder(path))
+            onAction(FolderPreferencesUiEvent.AddAllowedFolder(path))
         }
     }
 
@@ -92,8 +91,8 @@ private fun FolderPreferencesContent(
                 title = stringResource(id = R.string.manage_folders),
                 navigationIcon = {
                     FilledTonalIconButton(
-                        onClick = onNavigateUp,
-                        modifier = Modifier.tvFocusDown(listFocusRequester),
+                        onClick = { onAction(FolderPreferencesUiEvent.NavigateUp) },
+                        modifier = Modifier.tvFocusDown(target = listFocusRequester),
                     ) {
                         Icon(
                             imageVector = NextIcons.ArrowBack,
@@ -105,20 +104,18 @@ private fun FolderPreferencesContent(
         },
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) { innerPadding ->
-        when (uiState.foldersDataState) {
+        when (state.foldersDataState) {
             is DataState.Loading -> {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(innerPadding),
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                }
+                        .padding(paddingValues = innerPadding),
+                ) { CircularProgressIndicator(modifier = Modifier.align(Alignment.Center)) }
             }
 
             is DataState.Success -> {
-                val restrictMode = uiState.preferences.restrictToSelectedFolders
-                val scannedFolders = uiState.foldersDataState.value
+                val restrictMode = state.preferences.restrictToSelectedFolders
+                val scannedFolders = state.foldersDataState.value
 
                 // Folders the user picked via the folder browser that aren't in scannedFolders
                 // themselves (e.g. a parent folder with no videos directly inside it, only in
@@ -126,9 +123,15 @@ private fun FolderPreferencesContent(
                 // matches allowed folders by path prefix, so they already cover every current
                 // and future subfolder without needing to be listed individually.
                 val manuallyAddedFolders = if (restrictMode) {
-                    uiState.preferences.allowedFolders
+                    state.preferences.allowedFolders
                         .filterNot { allowed -> scannedFolders.any { it.path == allowed } }
-                        .map { path -> Folder(name = File(path).prettyName, path = path, dateModified = 0L) }
+                        .map { path ->
+                            Folder(
+                                name = File(path).prettyName,
+                                path = path,
+                                dateModified = 0L,
+                            )
+                        }
                 } else {
                     emptyList()
                 }
@@ -137,7 +140,7 @@ private fun FolderPreferencesContent(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .tvListFocus(listFocusRequester),
+                        .tvListFocus(focusRequester = listFocusRequester),
                     contentPadding = innerPadding + PaddingValues(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
                 ) {
@@ -153,8 +156,10 @@ private fun FolderPreferencesContent(
                                 style = MaterialTheme.typography.titleMedium,
                             )
                             Switch(
-                                checked = uiState.preferences.restrictToSelectedFolders,
-                                onCheckedChange = { onEvent(FolderPreferencesUiEvent.ToggleRestrictMode) },
+                                checked = restrictMode,
+                                onCheckedChange = {
+                                    onAction(FolderPreferencesUiEvent.ToggleRestrictMode)
+                                },
                             )
                         }
                         Text(
@@ -182,12 +187,12 @@ private fun FolderPreferencesContent(
                             title = folder.name,
                             description = folder.path,
                             selected = if (restrictMode) {
-                                folder.path in uiState.preferences.allowedFolders
+                                folder.path in state.preferences.allowedFolders
                             } else {
-                                folder.path in uiState.preferences.excludeFolders
+                                folder.path in state.preferences.excludeFolders
                             },
                             onClick = {
-                                onEvent(
+                                onAction(
                                     if (restrictMode) {
                                         FolderPreferencesUiEvent.UpdateAllowList(folder.path)
                                     } else {
@@ -211,10 +216,9 @@ private fun FolderPreferencesContent(
 @Composable
 private fun FolderPreferencesScreenPreview() {
     NextPlayerTheme {
-        FolderPreferencesContent(
-            uiState = FolderPreferencesUiState(),
-            onNavigateUp = {},
-            onEvent = {},
+        FolderPreferencesScreenContent(
+            state = FolderPreferencesUiState(),
+            onAction = {},
         )
     }
 }

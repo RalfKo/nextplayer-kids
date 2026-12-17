@@ -18,19 +18,34 @@ object PinCrypto {
     fun newSalt(): String {
         val bytes = ByteArray(16)
         SecureRandom().nextBytes(bytes)
-        return Base64.encodeToString(bytes, Base64.NO_WRAP)
+        return Base64.encodeToString(
+            bytes,
+            Base64.NO_WRAP,
+        )
     }
 
     /** Hashes [pin] with [saltBase64], returning a base64-encoded hash suitable for storage/comparison. */
     fun hash(pin: String, saltBase64: String): String {
-        val salt = Base64.decode(saltBase64, Base64.NO_WRAP)
-        val spec = PBEKeySpec(pin.toCharArray(), salt, ITERATIONS, KEY_LENGTH_BITS)
+        val salt = Base64.decode(
+            saltBase64,
+            Base64.NO_WRAP,
+        )
+        val spec = PBEKeySpec(
+            pin.toCharArray(),
+            salt,
+            ITERATIONS,
+            KEY_LENGTH_BITS,
+        )
         val key = SecretKeyFactory.getInstance(ALGORITHM).generateSecret(spec).encoded
-        return Base64.encodeToString(key, Base64.NO_WRAP)
+        return Base64.encodeToString(
+            key,
+            Base64.NO_WRAP,
+        )
     }
 
     /** Verifies [pin] against a previously stored [expectedHash]/[saltBase64] pair. */
-    fun verify(pin: String, saltBase64: String, expectedHash: String): Boolean {
-        return hash(pin, saltBase64) == expectedHash
-    }
+    fun verify(pin: String, saltBase64: String, expectedHash: String): Boolean = hash(
+        pin,
+        saltBase64,
+    ) == expectedHash
 }

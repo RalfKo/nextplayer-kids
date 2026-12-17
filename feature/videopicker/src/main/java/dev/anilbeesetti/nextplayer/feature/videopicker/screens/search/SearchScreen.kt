@@ -29,24 +29,25 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -55,9 +56,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.anilbeesetti.nextplayer.core.common.extensions.isTelevision
 import dev.anilbeesetti.nextplayer.core.domain.MediaHolder
 import dev.anilbeesetti.nextplayer.core.domain.SearchResults
 import dev.anilbeesetti.nextplayer.core.model.ApplicationPreferences
@@ -66,59 +67,108 @@ import dev.anilbeesetti.nextplayer.core.model.MediaLayoutMode
 import dev.anilbeesetti.nextplayer.core.model.Video
 import dev.anilbeesetti.nextplayer.core.ui.R
 import dev.anilbeesetti.nextplayer.core.ui.components.ListSectionTitle
+import dev.anilbeesetti.nextplayer.core.ui.components.NextOutlinedTextField
 import dev.anilbeesetti.nextplayer.core.ui.components.NextSegmentedListItem
 import dev.anilbeesetti.nextplayer.core.ui.components.NextTopAppBar
+import dev.anilbeesetti.nextplayer.core.ui.components.RestorableFocusState
+import dev.anilbeesetti.nextplayer.core.ui.components.rememberRestorableFocusState
+import dev.anilbeesetti.nextplayer.core.ui.components.tvFocusRing
 import dev.anilbeesetti.nextplayer.core.ui.designsystem.NextIcons
 import dev.anilbeesetti.nextplayer.core.ui.extensions.copy
 import dev.anilbeesetti.nextplayer.core.ui.extensions.plus
 import dev.anilbeesetti.nextplayer.core.ui.theme.NextPlayerTheme
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.FolderItem
 import dev.anilbeesetti.nextplayer.feature.videopicker.composables.MediaView
+import dev.anilbeesetti.nextplayer.feature.videopicker.screens.mediapicker.MediaPickerAction
+import dev.anilbeesetti.nextplayer.feature.videopicker.screens.mediapicker.MediaPickerUiState
+import dev.anilbeesetti.nextplayer.feature.videopicker.screens.mediapicker.MediaPickerViewModel
+import dev.anilbeesetti.nextplayer.feature.videopicker.screens.mediapicker.MediaSelectionScaffold
+import dev.anilbeesetti.nextplayer.feature.videopicker.state.SelectionItem
+import dev.anilbeesetti.nextplayer.feature.videopicker.state.SelectionManager
+import dev.anilbeesetti.nextplayer.feature.videopicker.state.rememberSelectionManager
 
 @Composable
-fun SearchRoute(
-    viewModel: SearchViewModel = hiltViewModel(),
-    onPlayVideo: (uri: Uri) -> Unit,
-    onFolderClick: (folderPath: String) -> Unit,
-    onNavigateUp: () -> Unit,
-) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle(minActiveState = Lifecycle.State.RESUMED)
+internal fun SearchScreen(viewModel: SearchViewModel, pickerViewModel: MediaPickerViewModel) {
+    val state by viewModel.state.collectAsStateWithLifecycle(
+        minActiveState = Lifecycle.State.RESUMED,
+    )
 
-    SearchScreen(
-        uiState = uiState,
-        onNavigateUp = onNavigateUp,
-        onFolderClick = onFolderClick,
-        onVideoClick = onPlayVideo,
-        onEvent = viewModel::onEvent,
+    val pickerState by pickerViewModel.state.collectAsStateWithLifecycle(
+        minActiveState = Lifecycle.State.RESUMED,
+    )
+
+    SearchScreenContent(
+        state = state,
+        pickerState = pickerState,
+        onSelectionAction = pickerViewModel::onAction,
+        onAction = viewModel::onAction,
     )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SearchScreen(
-    uiState: SearchUiState,
-    onNavigateUp: () -> Unit = {},
-    onFolderClick: (String) -> Unit = {},
-    onVideoClick: (Uri) -> Unit = {},
-    onEvent: (SearchUiEvent) -> Unit = {},
+internal fun SearchScreenContent(
+    state: SearchUiState,
+    onAction: (SearchUiEvent) -> Unit,
+    pickerState: MediaPickerUiState = MediaPickerUiState(folderName = null),
+    onSelectionAction: (MediaPickerAction) -> Unit = {},
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    var isSearchFocused by remember { mutableStateOf(value = false) }
+
+    val selectionManager = key(state.query) { rememberSelectionManager() }
+    val focusState = rememberRestorableFocusState()
+    val isTv = LocalContext.current.isTelevision
+    val mediaHolder = MediaHolder(
+        videos = state.searchResults.videos,
+        folders = state.searchResults.folders,
+    )
 
     LaunchedEffect(Unit) {
-        focusRequester.requestFocus()
+        if (!selectionManager.isInSelectionMode) focusRequester.requestFocus()
+    }
+    LaunchedEffect(selectionManager.isInSelectionMode) {
+        if (selectionManager.isInSelectionMode) keyboardController?.hide()
+    }
+    LaunchedEffect(mediaHolder) {
+        if (selectionManager.selectionItems.isEmpty()) return@LaunchedEffect
+        val folderPaths = mediaHolder.folders.mapTo(
+            mutableSetOf(),
+            Folder::path,
+        )
+        val videoUris = mediaHolder.videos.mapTo(
+            mutableSetOf(),
+            Video::uriString,
+        )
+        selectionManager.retainSelection { item ->
+            when (item) {
+                is SelectionItem.Folder -> item.path in folderPaths
+                is SelectionItem.Video -> item.uriString in videoUris
+            }
+        }
     }
 
-    Scaffold(
+    MediaSelectionScaffold(
+        state = pickerState,
+        mediaHolder = mediaHolder,
+        selectionManager = selectionManager,
+        contentFocusRequester = focusState.requester,
+        onAction = onSelectionAction,
+        topBarDownModifier = Modifier
+            .focusProperties { if (isTv) down = focusState.requester }
+            .tvFocusRing(isTv = isTv),
         topBar = {
             NextTopAppBar(
                 title = {
-                    OutlinedTextField(
-                        value = uiState.query,
-                        onValueChange = { onEvent(SearchUiEvent.OnQueryChange(it)) },
+                    NextOutlinedTextField(
+                        value = state.query,
+                        onValueChange = { onAction(SearchUiEvent.OnQueryChange(query = it)) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .focusRequester(focusRequester),
+                            .focusRequester(focusRequester = focusRequester)
+                            .onFocusChanged { isSearchFocused = it.hasFocus }
+                            .tvFocusRing(shape = CircleShape),
                         placeholder = {
                             Text(
                                 text = stringResource(R.string.search_videos_and_folders),
@@ -130,14 +180,16 @@ internal fun SearchScreen(
                         },
                         textStyle = MaterialTheme.typography.bodyLarge,
                         trailingIcon = {
-                            if (uiState.query.isNotEmpty()) {
-                                IconButton(onClick = { onEvent(SearchUiEvent.OnQueryChange("")) }) {
+                            if (state.query.isNotEmpty()) {
+                                IconButton(onClick = {
+                                    onAction(SearchUiEvent.OnQueryChange(query = ""))
+                                }) {
                                     Icon(
                                         imageVector = NextIcons.Close,
                                         contentDescription = stringResource(R.string.clear_history),
                                     )
                                 }
-                            } else if (uiState.isSearching) {
+                            } else if (state.isSearching) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(24.dp),
                                     strokeWidth = 2.dp,
@@ -148,7 +200,7 @@ internal fun SearchScreen(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(
                             onSearch = {
-                                onEvent(SearchUiEvent.OnSearch(uiState.query))
+                                onAction(SearchUiEvent.OnSearch(state.query))
                                 keyboardController?.hide()
                             },
                         ),
@@ -162,7 +214,7 @@ internal fun SearchScreen(
                     )
                 },
                 navigationIcon = {
-                    FilledTonalIconButton(onClick = onNavigateUp) {
+                    FilledTonalIconButton(onClick = { onAction(SearchUiEvent.NavigateUp) }) {
                         Icon(
                             imageVector = NextIcons.ArrowBack,
                             contentDescription = stringResource(id = R.string.navigate_up),
@@ -171,40 +223,56 @@ internal fun SearchScreen(
                 },
             )
         },
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) { scaffoldPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = scaffoldPadding.calculateTopPadding())
-                .padding(start = scaffoldPadding.calculateStartPadding(LocalLayoutDirection.current)),
+                .padding(
+                    start = scaffoldPadding.calculateStartPadding(LocalLayoutDirection.current),
+                ),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                    .clip(
+                        shape = RoundedCornerShape(
+                            topStart = 24.dp,
+                            topEnd = 24.dp,
+                        ),
+                    )
                     .background(MaterialTheme.colorScheme.background),
             ) {
-                val updatedScaffoldPadding = scaffoldPadding.copy(top = 0.dp, start = 0.dp)
-                if (uiState.query.isBlank()) {
+                val updatedScaffoldPadding = scaffoldPadding.copy(
+                    top = 0.dp,
+                    start = 0.dp,
+                )
+                if (state.query.isBlank()) {
                     SuggestionsContent(
-                        searchHistory = uiState.searchHistory,
-                        popularFolders = uiState.popularFolders,
-                        preferences = uiState.preferences,
+                        searchHistory = state.searchHistory,
+                        popularFolders = state.popularFolders,
+                        preferences = state.preferences,
                         contentPadding = updatedScaffoldPadding,
-                        onHistoryItemClick = { onEvent(SearchUiEvent.OnHistoryItemClick(it)) },
-                        onRemoveHistoryItem = { onEvent(SearchUiEvent.OnRemoveHistoryItem(it)) },
-                        onClearHistory = { onEvent(SearchUiEvent.OnClearHistory) },
-                        onFolderClick = onFolderClick,
+                        onHistoryItemClick = {
+                            onAction(SearchUiEvent.OnHistoryItemClick(query = it))
+                        },
+                        onRemoveHistoryItem = {
+                            onAction(SearchUiEvent.OnRemoveHistoryItem(query = it))
+                        },
+                        onClearHistory = { onAction(SearchUiEvent.OnClearHistory) },
+                        onFolderClick = { onAction(SearchUiEvent.OpenFolder(path = it)) },
                     )
                 } else {
                     SearchResultsContent(
-                        searchResults = uiState.searchResults,
-                        preferences = uiState.preferences,
-                        isSearching = uiState.isSearching,
+                        mediaHolder = mediaHolder,
+                        selectionManager = selectionManager,
+                        focusState = focusState,
+                        preferences = state.preferences,
+                        isSearching = state.isSearching,
+                        autoFocus = !isSearchFocused,
                         contentPadding = updatedScaffoldPadding,
-                        onFolderClick = onFolderClick,
-                        onVideoClick = onVideoClick,
+                        onFolderClick = { onAction(SearchUiEvent.OpenFolder(path = it)) },
+                        onVideoClick = { onAction(SearchUiEvent.PlayVideo(uri = it)) },
                     )
                 }
             }
@@ -238,7 +306,10 @@ private fun SuggestionsContent(
                 ) {
                     ListSectionTitle(
                         text = stringResource(R.string.recent_searches),
-                        contentPadding = PaddingValues(top = 12.dp, bottom = 8.dp),
+                        contentPadding = PaddingValues(
+                            top = 12.dp,
+                            bottom = 8.dp,
+                        ),
                     )
                     TextButton(onClick = onClearHistory) {
                         Text(text = stringResource(R.string.clear_history))
@@ -319,14 +390,13 @@ private fun SuggestionsContent(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun SearchHistoryItem(
-    query: String,
-    onClick: () -> Unit,
-    onRemove: () -> Unit,
-) {
+private fun SearchHistoryItem(query: String, onClick: () -> Unit, onRemove: () -> Unit) {
     NextSegmentedListItem(
         modifier = Modifier.padding(horizontal = 8.dp),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(
+            horizontal = 16.dp,
+            vertical = 12.dp,
+        ),
         onClick = onClick,
         leadingContent = {
             Icon(
@@ -361,14 +431,16 @@ private fun SearchHistoryItem(
 
 @Composable
 private fun SearchResultsContent(
-    searchResults: SearchResults,
+    mediaHolder: MediaHolder,
+    selectionManager: SelectionManager,
+    focusState: RestorableFocusState,
     preferences: ApplicationPreferences,
     isSearching: Boolean,
+    autoFocus: Boolean,
     contentPadding: PaddingValues = PaddingValues(),
     onFolderClick: (String) -> Unit,
     onVideoClick: (Uri) -> Unit,
 ) {
-    var restoredFocusKey by rememberSaveable { mutableStateOf<String?>(null) }
     AnimatedVisibility(
         visible = isSearching,
         enter = fadeIn(),
@@ -377,9 +449,7 @@ private fun SearchResultsContent(
         Box(
             modifier = Modifier.fillMaxSize().padding(top = 100.dp),
             contentAlignment = Alignment.TopCenter,
-        ) {
-            CircularProgressIndicator()
-        }
+        ) { CircularProgressIndicator() }
     }
 
     AnimatedVisibility(
@@ -387,7 +457,7 @@ private fun SearchResultsContent(
         enter = fadeIn(),
         exit = fadeOut(),
     ) {
-        if (searchResults.isEmpty) {
+        if (mediaHolder.folders.isEmpty() && mediaHolder.videos.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize().padding(top = 100.dp),
                 contentAlignment = Alignment.TopCenter,
@@ -413,13 +483,11 @@ private fun SearchResultsContent(
             MediaView(
                 recentlyPlayedVideo = null,
                 recentlyPlayedFolder = null,
-                mediaHolder = MediaHolder(
-                    videos = searchResults.videos,
-                    folders = searchResults.folders,
-                ),
+                mediaHolder = mediaHolder,
+                selectionManager = selectionManager,
                 preferences = preferences,
-                restoredFocusKey = restoredFocusKey,
-                onItemFocused = { restoredFocusKey = it },
+                focusState = focusState,
+                autoFocus = autoFocus,
                 onFolderClick = onFolderClick,
                 onVideoClick = onVideoClick,
                 showHeaders = true,
@@ -433,8 +501,9 @@ private fun SearchResultsContent(
 @Composable
 private fun SearchScreenEmptyPreview() {
     NextPlayerTheme {
-        SearchScreen(
-            uiState = SearchUiState(),
+        SearchScreenContent(
+            state = SearchUiState(),
+            onAction = {},
         )
     }
 }
@@ -443,9 +512,14 @@ private fun SearchScreenEmptyPreview() {
 @Composable
 private fun SearchScreenWithHistoryPreview() {
     NextPlayerTheme {
-        SearchScreen(
-            uiState = SearchUiState(
-                searchHistory = listOf("avengers", "movie", "trailer"),
+        SearchScreenContent(
+            onAction = {},
+            state = SearchUiState(
+                searchHistory = listOf(
+                    "avengers",
+                    "movie",
+                    "trailer",
+                ),
                 popularFolders = listOf(
                     Folder(
                         name = "Movies",
@@ -467,20 +541,27 @@ private fun SearchScreenWithHistoryPreview() {
 @Composable
 private fun SearchScreenWithResultsPreview() {
     NextPlayerTheme {
-        SearchScreen(
-            uiState = SearchUiState(
+        SearchScreenContent(
+            onAction = {},
+            state = SearchUiState(
                 query = "movie",
                 searchResults = SearchResults(
                     folders = listOf(
-                        Folder(
+                        element = Folder(
                             name = "Movies",
                             path = "/storage/Movies",
                             dateModified = System.currentTimeMillis(),
                         ),
                     ),
                     videos = listOf(
-                        Video.sample.copy(nameWithExtension = "Movie_Clip.mp4", uriString = "content://sample/movie_clip.mp4"),
-                        Video.sample.copy(nameWithExtension = "My_Movie.mp4", uriString = "content://sample/my_movie.mp4"),
+                        Video.sample.copy(
+                            nameWithExtension = "Movie_Clip.mp4",
+                            uriString = "content://sample/movie_clip.mp4",
+                        ),
+                        Video.sample.copy(
+                            nameWithExtension = "My_Movie.mp4",
+                            uriString = "content://sample/my_movie.mp4",
+                        ),
                     ),
                 ),
             ),
@@ -492,8 +573,9 @@ private fun SearchScreenWithResultsPreview() {
 @Composable
 private fun SearchScreenNoResultsPreview() {
     NextPlayerTheme {
-        SearchScreen(
-            uiState = SearchUiState(
+        SearchScreenContent(
+            onAction = {},
+            state = SearchUiState(
                 query = "xyz123",
                 searchResults = SearchResults(),
             ),

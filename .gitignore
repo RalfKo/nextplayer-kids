@@ -46,3 +46,7 @@ vendor/
 .bundle/
 .kotlin
 .junie
+docs/*
+!docs/agents/
+.superpowers
+.koda

@@ -1,22 +1,23 @@
 package dev.anilbeesetti.nextplayer.core.domain
 
-import android.os.Environment
-import dev.anilbeesetti.nextplayer.core.common.Dispatcher
-import dev.anilbeesetti.nextplayer.core.common.NextDispatchers
+import dev.anilbeesetti.nextplayer.core.common.di.DiQualifiers
 import dev.anilbeesetti.nextplayer.core.common.extensions.prettyName
 import dev.anilbeesetti.nextplayer.core.data.repository.MediaRepository
 import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
 import dev.anilbeesetti.nextplayer.core.model.Folder
 import dev.anilbeesetti.nextplayer.core.model.Sort
 import dev.anilbeesetti.nextplayer.core.model.Video
-import dev.anilbeesetti.nextplayer.core.model.ApplicationPreferences
 import dev.anilbeesetti.nextplayer.core.model.isFolderVisible
+import dev.anilbeesetti.nextplayer.core.model.isNew
+import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
-import java.io.File
-import javax.inject.Inject
+import kotlinx.coroutines.withContext
+import org.koin.core.annotation.Factory
+import org.koin.core.annotation.Named
 
 /**
  * Produces the hierarchical (tree) view of media for a folder.
@@ -26,51 +27,158 @@ import javax.inject.Inject
  * volumes: when more than one volume holds videos each volume is shown as a folder ("Internal
  * Storage", a USB drive, …); with a single volume its contents are shown directly.
  */
-class GetFolderTreeMediaUseCase @Inject constructor(
+@Factory
+class GetFolderTreeMediaUseCase(
     private val mediaRepository: MediaRepository,
     private val preferencesRepository: PreferencesRepository,
-    @Dispatcher(NextDispatchers.Default) private val defaultDispatcher: CoroutineDispatcher,
+    @Named(DiQualifiers.DEFAULT_DISPATCHER) private val defaultDispatcher: CoroutineDispatcher,
 ) {
 
-    operator fun invoke(folderPath: String? = null): Flow<MediaHolder> {
-        return combine(
-            mediaRepository.observeVideos(folderPath),
-            preferencesRepository.applicationPreferences,
-        ) { videos, preferences ->
-            val included = videos.filter { preferences.isFolderVisible(it.parentPath) }
-            val sort = Sort(by = preferences.sortBy, order = preferences.sortOrder)
+    operator fun invoke(folderPath: String? = null): Flow<MediaHolder> = combine(
+        mediaRepository.observeVideos(folderPath = folderPath),
+        preferencesRepository.applicationPreferences,
+        flow3 = newVideoClock(),
+    ) { videos, preferences, nowMillis ->
+        val included = videos.filter { preferences.isFolderVisible(it.parentPath) }
+        val sort = Sort(
+            by = preferences.sortBy,
+            order = preferences.sortOrder,
+        )
+        val thresholdDays = preferences.newVideoThresholdDays
 
-            if (folderPath != null) {
-                mediaUnder(folderPath, included, preferences, sort)
-            } else {
-                topLevelMedia(included, preferences, sort)
+        if (folderPath != null) {
+            mediaUnder(
+                root = folderPath,
+                videos = included,
+                preferences::isFolderVisible,
+                sort = sort,
+                thresholdDays = thresholdDays,
+                nowMillis = nowMillis,
+            )
+        } else {
+            topLevelMedia(
+                videos = included,
+                preferences::isFolderVisible,
+                sort = sort,
+                thresholdDays = thresholdDays,
+                nowMillis = nowMillis,
+            )
+        }
+    }.flowOn(context = defaultDispatcher)
+
+    /** Visits each subfolder in display order, then adds the videos shown at the current level. */
+    suspend fun getPlaybackVideos(folderPath: String): List<Video> =
+        withContext(defaultDispatcher) {
+            val preferences = preferencesRepository.applicationPreferences.first()
+            val isFolderVisible: (String) -> Boolean = preferences::isFolderVisible
+            val videos = mediaRepository.observeVideos(folderPath = folderPath).first()
+                .filter { isFolderVisible(it.parentPath) }
+            val sort = Sort(
+                by = preferences.sortBy,
+                order = preferences.sortOrder,
+            )
+            val nowMillis = System.currentTimeMillis()
+
+            buildList {
+                fun visit(path: String, videos: List<Video>) {
+                    val media = mediaUnder(
+                        root = path,
+                        videos = videos,
+                        isFolderVisible = isFolderVisible,
+                        sort = sort,
+                        thresholdDays = preferences.newVideoThresholdDays,
+                        nowMillis = nowMillis,
+                    )
+                    media.folders.forEach { folder ->
+                        visit(
+                            path = folder.path,
+                            videos = videosUnder(
+                                path = folder.path,
+                                videos = videos,
+                            ),
+                        )
+                    }
+                    addAll(media.videos)
+                }
+                visit(
+                    path = folderPath,
+                    videos = videos,
+                )
             }
-        }.flowOn(defaultDispatcher)
-    }
+        }
 
-    /**
-     * The top level: one folder per storage volume that contains videos, or — when only a single
-     * volume has videos — that volume's contents shown directly (no volume wrapper).
-     */
-    private fun topLevelMedia(videos: List<Video>, preferences: ApplicationPreferences, sort: Sort): MediaHolder {
+    private fun topLevelMedia(
+        videos: List<Video>,
+        isFolderVisible: (String) -> Boolean,
+        sort: Sort,
+        thresholdDays: Int,
+        nowMillis: Long,
+    ): MediaHolder {
         val volumeRoots = videos.mapNotNull { volumeRootOf(it.path) }.distinct()
         if (volumeRoots.size <= 1) {
-            val root = volumeRoots.firstOrNull() ?: Environment.getExternalStorageDirectory().path
-            return mediaUnder(root, videos, preferences, sort)
+            val root = volumeRoots.firstOrNull()
+                ?: return MediaHolder(
+                    videos = emptyList(),
+                    folders = emptyList(),
+                )
+            return mediaUnder(
+                root = root,
+                videos = videos,
+                isFolderVisible = isFolderVisible,
+                sort = sort,
+                thresholdDays = thresholdDays,
+                nowMillis = nowMillis,
+            )
         }
         val folders = volumeRoots
-            .filter { preferences.isFolderVisible(it) }
-            .map { volumeRoot -> summarize(volumeRoot, videosUnder(volumeRoot, videos)) }
-        return MediaHolder(videos = emptyList(), folders = folders.sortedWith(sort.folderComparator()))
+            .filter(isFolderVisible)
+            .map { volumeRoot ->
+                summarize(
+                    path = volumeRoot,
+                    descendantVideos = videosUnder(
+                        path = volumeRoot,
+                        videos = videos,
+                    ),
+                    thresholdDays = thresholdDays,
+                    nowMillis = nowMillis,
+                )
+            }
+        return MediaHolder(
+            videos = emptyList(),
+            folders = folders.sortedWith(sort.folderComparator()),
+        )
     }
 
     /** The videos directly inside [root] plus a [Folder] for each immediate subfolder with videos. */
-    private fun mediaUnder(root: String, videos: List<Video>, preferences: ApplicationPreferences, sort: Sort): MediaHolder {
-        val descendants = videosUnder(root, videos)
+    private fun mediaUnder(
+        root: String,
+        videos: List<Video>,
+        isFolderVisible: (String) -> Boolean,
+        sort: Sort,
+        thresholdDays: Int,
+        nowMillis: Long,
+    ): MediaHolder {
+        val descendants = videosUnder(
+            path = root,
+            videos = videos,
+        )
         val directVideos = descendants.filter { it.parentPath == root }
-        val folders = immediateChildFolders(root, descendants)
-            .filter { preferences.isFolderVisible(it) }
-            .map { childPath -> summarize(childPath, videosUnder(childPath, descendants)) }
+        val folders = immediateChildFolders(
+            path = root,
+            videos = descendants,
+        )
+            .filter(isFolderVisible)
+            .map { childPath ->
+                summarize(
+                    path = childPath,
+                    descendantVideos = videosUnder(
+                        path = childPath,
+                        videos = descendants,
+                    ),
+                    thresholdDays = thresholdDays,
+                    nowMillis = nowMillis,
+                )
+            }
 
         return MediaHolder(
             videos = directVideos.sortedWith(sort.videoComparator()),
@@ -79,7 +187,12 @@ class GetFolderTreeMediaUseCase @Inject constructor(
     }
 
     /** Builds a [Folder] aggregating the stats of every video beneath [path]. */
-    private fun summarize(path: String, descendantVideos: List<Video>): Folder {
+    private fun summarize(
+        path: String,
+        descendantVideos: List<Video>,
+        thresholdDays: Int,
+        nowMillis: Long,
+    ): Folder {
         val file = File(path)
         return Folder(
             name = file.prettyName,
@@ -89,7 +202,16 @@ class GetFolderTreeMediaUseCase @Inject constructor(
             totalSize = descendantVideos.sumOf { it.size },
             totalDuration = descendantVideos.sumOf { it.duration },
             videosCount = descendantVideos.count { it.parentPath == path },
-            foldersCount = immediateChildFolders(path, descendantVideos).size,
+            foldersCount = immediateChildFolders(
+                path = path,
+                videos = descendantVideos,
+            ).size,
+            newVideosCount = descendantVideos.count {
+                it.isNew(
+                    nowMillis = nowMillis,
+                    thresholdDays = thresholdDays,
+                )
+            },
         )
     }
 
@@ -98,14 +220,17 @@ class GetFolderTreeMediaUseCase @Inject constructor(
         val prefix = path + File.separator
         return videos
             .filter { it.parentPath != path }
-            .map { prefix + it.parentPath.removePrefix(prefix).substringBefore(File.separator) }
+            .map {
+                prefix +
+                    it.parentPath.removePrefix(prefix = prefix).substringBefore(File.separator)
+            }
             .distinct()
     }
 
     /** All videos located somewhere beneath [path]. */
     private fun videosUnder(path: String, videos: List<Video>): List<Video> {
         val prefix = path + File.separator
-        return videos.filter { it.path.startsWith(prefix) }
+        return videos.filter { it.path.startsWith(prefix = prefix) }
     }
 
     /**
@@ -116,8 +241,11 @@ class GetFolderTreeMediaUseCase @Inject constructor(
     private fun volumeRootOf(path: String): String? {
         val parts = path.split('/').filter { it.isNotEmpty() }
         return when {
-            parts.size >= 3 && parts[0] == "storage" && parts[1] == "emulated" -> "/storage/emulated/${parts[2]}"
+            parts.size >= 3 && parts[0] == "storage" && parts[1] == "emulated" ->
+                "/storage/emulated/${parts[2]}"
+
             parts.size >= 2 && parts[0] == "storage" -> "/storage/${parts[1]}"
+
             else -> null
         }
     }

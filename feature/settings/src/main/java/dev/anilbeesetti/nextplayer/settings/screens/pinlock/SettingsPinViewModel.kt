@@ -2,14 +2,13 @@ package dev.anilbeesetti.nextplayer.settings.screens.pinlock
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.anilbeesetti.nextplayer.core.common.PinCrypto
 import dev.anilbeesetti.nextplayer.core.data.repository.PreferencesRepository
-import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.koin.core.annotation.KoinViewModel
 
 /** Whether Settings currently requires a PIN, is unlocked, or has no PIN configured yet. */
 sealed interface PinGateState {
@@ -20,10 +19,9 @@ sealed interface PinGateState {
     data object Unlocked : PinGateState
 }
 
-@HiltViewModel
-class SettingsPinViewModel @Inject constructor(
-    private val preferencesRepository: PreferencesRepository,
-) : ViewModel() {
+@KoinViewModel
+class SettingsPinViewModel(private val preferencesRepository: PreferencesRepository) :
+    ViewModel() {
 
     private val stateInternal = MutableStateFlow<PinGateState>(PinGateState.Loading)
     val state: StateFlow<PinGateState> = stateInternal.asStateFlow()
@@ -43,9 +41,15 @@ class SettingsPinViewModel @Inject constructor(
     fun createPin(pin: String) {
         viewModelScope.launch {
             val salt = PinCrypto.newSalt()
-            val hash = PinCrypto.hash(pin, salt)
+            val hash = PinCrypto.hash(
+                pin,
+                salt,
+            )
             preferencesRepository.updateApplicationPreferences {
-                it.copy(settingsPinHash = hash, settingsPinSalt = salt)
+                it.copy(
+                    settingsPinHash = hash,
+                    settingsPinSalt = salt,
+                )
             }
             stateInternal.value = PinGateState.Unlocked
         }
@@ -55,7 +59,12 @@ class SettingsPinViewModel @Inject constructor(
         val prefs = preferencesRepository.applicationPreferences.value
         val salt = prefs.settingsPinSalt
         val hash = prefs.settingsPinHash
-        if (salt != null && hash != null && PinCrypto.verify(pin, salt, hash)) {
+        if (salt != null && hash != null && PinCrypto.verify(
+                pin,
+                salt,
+                hash,
+            )
+        ) {
             errorInternal.value = null
             stateInternal.value = PinGateState.Unlocked
         } else {
@@ -80,6 +89,10 @@ class SettingsPinViewModel @Inject constructor(
         val prefs = preferencesRepository.applicationPreferences.value
         val salt = prefs.settingsPinSalt
         val hash = prefs.settingsPinHash
-        return salt != null && hash != null && PinCrypto.verify(pin, salt, hash)
+        return salt != null && hash != null && PinCrypto.verify(
+            pin,
+            salt,
+            hash,
+        )
     }
 }

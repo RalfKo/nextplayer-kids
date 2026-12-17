@@ -40,6 +40,17 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.NextPlayer.Splash"
         tools:targetApi="s">
+
+        <!-- Kids mode: no "Open with…" from other apps. The player may only be started from
+             inside this app (always via explicit intents), so it is not exported and all of
+             its VIEW intent filters from :feature:player are stripped at manifest merge. -->
+        <activity
+            android:name="dev.anilbeesetti.nextplayer.feature.player.PlayerActivity"
+            android:exported="false"
+            tools:replace="android:exported">
+            <intent-filter tools:node="removeAll" />
+        </activity>
+
         <activity
             android:name=".MainActivity"
             android:banner="@drawable/tv_banner"

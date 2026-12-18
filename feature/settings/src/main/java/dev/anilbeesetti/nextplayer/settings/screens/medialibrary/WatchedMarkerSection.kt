@@ -88,7 +88,6 @@ internal fun WatchedMarkerSection(
                     value = input,
                     onValueChange = { input = it.take(n = 10) },
                     singleLine = true,
-                    placeholder = { Text(text = "A") },
                 )
             },
             confirmButton = {

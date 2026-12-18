@@ -119,6 +119,7 @@
     <string name="restrict_to_selected_folders">Kids mode: only selected folders</string>
     <string name="restrict_to_selected_folders_desc">When enabled, only the folders you tick below are ever shown. Everything else stays hidden.</string>
     <string name="allowed_folders_title">Allowed folders</string>
+    <string name="folder_not_supported">This folder can\'t be used. Pick a folder on internal storage or an SD card.</string>
     <string name="add_folder">Add folder…</string>
     <string name="add_folder_desc">Pick any folder to allow. Its current and future subfolders are automatically allowed too.</string>
     <string name="settings_locked">Settings locked</string>

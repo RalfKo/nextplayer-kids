@@ -1,6 +1,9 @@
 package dev.anilbeesetti.nextplayer.settings.screens.medialibrary
 
+import android.net.Uri
+import android.os.Environment
 import android.provider.DocumentsContract
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +35,6 @@ import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.anilbeesetti.nextplayer.core.common.extensions.getPath
 import dev.anilbeesetti.nextplayer.core.common.extensions.prettyName
 import dev.anilbeesetti.nextplayer.core.model.Folder
 import dev.anilbeesetti.nextplayer.core.ui.R
@@ -76,12 +78,15 @@ private fun FolderPreferencesScreenContent(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { treeUri ->
         if (treeUri == null) return@rememberLauncherForActivityResult
-        val documentUri = DocumentsContract.buildDocumentUriUsingTree(
-            treeUri,
-            DocumentsContract.getTreeDocumentId(treeUri),
-        )
-        context.getPath(documentUri)?.let { path ->
+        val path = treeUriToPath(treeUri)
+        if (path != null) {
             onAction(FolderPreferencesUiEvent.AddAllowedFolder(path))
+        } else {
+            Toast.makeText(
+                context,
+                R.string.folder_not_supported,
+                Toast.LENGTH_LONG,
+            ).show()
         }
     }
 
@@ -210,6 +215,31 @@ private fun FolderPreferencesScreenContent(
             is DataState.Error -> Unit
         }
     }
+}
+
+/**
+ * File path of a folder picked with the system folder browser, for internal storage and
+ * SD cards/USB drives, or null for providers that aren't plain storage (e.g. Downloads, cloud).
+ */
+private fun treeUriToPath(treeUri: Uri): String? {
+    if (treeUri.authority != "com.android.externalstorage.documents") return null
+    val documentId = DocumentsContract.getTreeDocumentId(treeUri)
+    val volume = documentId.substringBefore(delimiter = ":")
+    val relativePath = documentId.substringAfter(
+        delimiter = ":",
+        missingDelimiterValue = "",
+    )
+        .trim('/')
+    val root = if (volume.equals(
+            "primary",
+            ignoreCase = true,
+        )
+    ) {
+        Environment.getExternalStorageDirectory().path
+    } else {
+        "/storage/$volume"
+    }
+    return if (relativePath.isEmpty()) root else "$root/$relativePath"
 }
 
 @PreviewLightDark

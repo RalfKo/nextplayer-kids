@@ -529,6 +529,7 @@
     <string name="watched_marker_on">Gesehene Videos bekommen den Kommentar %1$s in der descript.ion</string>
     <string name="watched_marker_permission">Zugriff auf alle Dateien erlauben</string>
     <string name="watched_marker_permission_desc">Nötig, um die descript.ion zu schreiben. Ohne wird nichts notiert.</string>
+    <string name="folder_not_supported">Dieser Ordner kann nicht verwendet werden. Wähle einen Ordner im internen Speicher oder auf einer SD-Karte.</string>
     <string name="mark_new_media">Neue hinzugefügte Medien als neu markieren</string>
     <plurals name="days_count">
         <item quantity="one">%1$d Tag</item>
